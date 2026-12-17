@@ -62,6 +62,16 @@ public partial class Fees_Altahsil
     public string? FarmName { get; set; }
 
     /// <summary>
+    /// نوع الجهة صاحبة الدفع: 6 = شركة، 7 = فرد، 8 = هيئة
+    /// </summary>
+    public int? EntityType { get; set; }
+
+    /// <summary>
+    /// معرف الجهة صاحبة الدفع في الجدول الخاص بنوعها
+    /// </summary>
+    public long? EntityId { get; set; }
+
+    /// <summary>
     /// هل تم استخدام العملية
     /// </summary>
     public bool Is_Used { get; set; }
