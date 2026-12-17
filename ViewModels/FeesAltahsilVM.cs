@@ -42,7 +42,25 @@ namespace ViewModels
         public string? Name { get; set; }
         public decimal Amount_Total { get; set; }
         public string? FarmName { get; set; }
+
+        public int? EntityType { get; set; }
+
+        public long? EntityId { get; set; }
+
+        public long? DelegateId { get; set; }
+
+        public List<DelegateVM> Delegates { get; set; } = new();
+
         public List<FeeVM> Fees { get; set; } = new();
+    }
+
+    public class DelegateVM
+    {
+        public long ID { get; set; }
+
+        public string Name { get; set; } = null!;
+
+        public string NationalID { get; set; } = null!;
     }
 
     public class FeeVM

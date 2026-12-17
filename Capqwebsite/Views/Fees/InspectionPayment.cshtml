@@ -29,6 +29,8 @@
         Configuration["Features:ShowPrivatePayment"],
         "true",
         StringComparison.OrdinalIgnoreCase);
+    var hasEntityLink = Model.EntityType.HasValue && Model.EntityId.HasValue;
+    var hasDelegates = Model.Delegates?.Count > 0;
     ViewData["Title"] = paymentTitle;
 }
 
@@ -614,6 +616,8 @@
     <form asp-action="@paymentAction" method="post" id="paymentForm" novalidate>
         <div asp-validation-summary="ModelOnly"></div>
         <div id="feesError" class="validation-summary-errors" style="display:none"></div>
+        <input type="hidden" asp-for="EntityType" />
+        <input type="hidden" asp-for="EntityId" />
 
         <section class="payment-card">
             <div class="payment-card-header">
@@ -648,14 +652,33 @@
 
                     <div class="payment-field">
                         <label asp-for="Name" class="field-label">اسم الشركة <span class="text-danger">*</span></label>
-                        <input asp-for="Name" id="CompanyName" class="form-control" placeholder="اسم الشركة" />
+                        <input asp-for="Name" id="CompanyName" class="form-control" placeholder="اسم الشركة" readonly="@(hasEntityLink ? "readonly" : null)" />
                         <span asp-validation-for="Name" id="companyNameError" class="text-danger small"></span>
                     </div>
 
+                    @if (hasEntityLink && hasDelegates)
+                    {
+                        <div class="payment-field">
+                            <label asp-for="DelegateId" class="field-label">المندوب <span class="text-danger">*</span></label>
+                            <select asp-for="DelegateId" id="DelegateId" class="form-control payment-select">
+                                <option value="">اختر المندوب</option>
+                                @foreach (var representative in Model.Delegates)
+                                {
+                                    <option value="@representative.ID" data-national-id="@representative.NationalID">@representative.Name</option>
+                                }
+                            </select>
+                            <span asp-validation-for="DelegateId" id="delegateError" class="text-danger small"></span>
+                        </div>
+                    }
+
                     <div class="payment-field">
                         <label asp-for="National_ID" class="field-label">الرقم القومي <span class="text-danger">*</span></label>
-                        <input asp-for="National_ID" class="form-control" maxlength="14" inputmode="numeric" placeholder="14 رقمًا" />
+                        <input asp-for="National_ID" class="form-control" maxlength="14" inputmode="numeric" placeholder="14 رقمًا" readonly="@(hasEntityLink ? "readonly" : null)" />
                         <span asp-validation-for="National_ID" id="nationalError" class="text-danger small"></span>
+                        @if (hasEntityLink && !hasDelegates && !string.IsNullOrWhiteSpace(Model.National_ID))
+                        {
+                            <div class="text-muted small mt-1">لا يوجد مندوبون مسجلون؛ تم استخدام الرقم القومي المسجل للجهة.</div>
+                        }
                     </div>
 
                     <div class="payment-field">
@@ -898,6 +921,7 @@
             const nationalId = document.getElementById("National_ID");
             const companyName = document.getElementById("CompanyName");
             const office = document.getElementById("office");
+            const delegateSelect = document.getElementById("DelegateId");
             const feesError = document.getElementById("feesError");
             const totalInput = document.getElementById("Amount_Total");
             const totalDisplay = document.getElementById("AmountTotalDisplay");
@@ -906,6 +930,17 @@
             const mechanizationRate = @mechanizationRate.ToString(System.Globalization.CultureInfo.InvariantCulture);
             const modalElement = document.getElementById("paymentTermsModal");
             const termsModal = bootstrap.Modal.getOrCreateInstance(modalElement);
+
+            function syncDelegateNationalId() {
+                if (!delegateSelect || !nationalId) return;
+                const selectedOption = delegateSelect.options[delegateSelect.selectedIndex];
+                nationalId.value = selectedOption?.dataset?.nationalId ?? "";
+            }
+
+            if (delegateSelect) {
+                delegateSelect.addEventListener("change", syncDelegateNationalId);
+                if (delegateSelect.value) syncDelegateNationalId();
+            }
 
             function setError(elementId, message) {
                 const element = document.getElementById(elementId);
@@ -968,6 +1003,7 @@
                 setError("nationalError", "");
                 setError("officeError", "");
                 setError("companyNameError", "");
+                setError("delegateError", "");
                 feesError.textContent = "";
                 feesError.style.display = "none";
                 document.querySelectorAll(".fee-error").forEach(x => x.textContent = "");
@@ -975,6 +1011,11 @@
 
                 if (!companyName.value.trim()) {
                     setError("companyNameError", "اسم الشركة مطلوب");
+                    valid = false;
+                }
+
+                if (delegateSelect && !delegateSelect.value) {
+                    setError("delegateError", "يرجى اختيار المندوب");
                     valid = false;
                 }
 

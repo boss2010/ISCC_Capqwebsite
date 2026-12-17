@@ -270,6 +270,8 @@ public partial class AgricultureDBContext : DbContext
 
     public virtual DbSet<Fees_Altahsil> Fees_Altahsils { get; set; }
 
+    public virtual DbSet<Delegate> Delegates { get; set; }
+
     public virtual DbSet<Fees_Altahsil_Detile> Fees_Altahsil_Detiles { get; set; }
 
     public virtual DbSet<Fees_Certificates_Payment_Detile> Fees_Certificates_Payment_Detiles { get; set; }

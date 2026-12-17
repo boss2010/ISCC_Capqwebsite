@@ -458,7 +458,7 @@ namespace Capqwebsite.Controllers.Fees
             return View("SuccessfulPayments", model);
         }
 
-        public IActionResult GeneralPayment()
+        public IActionResult GeneralPayment(int? type = null, long? id = null)
         {
             if (!GovernmentPaymentsEnabled)
             {
@@ -499,11 +499,13 @@ namespace Capqwebsite.Controllers.Fees
 
             model.Amount_Total = MartyrFeeMinimumAmount;
 
+            ApplyEntityFromQuery(_context, model, type, id);
+
             ConfigurePaymentView(isGeneralPayment: true);
             return View("InspectionPayment", model);
         }
 
-        public IActionResult InspectionPayment()
+        public IActionResult InspectionPayment(int? type = null, long? id = null)
         {
             if (!PrivatePaymentsEnabled)
             {
@@ -543,8 +545,201 @@ namespace Capqwebsite.Controllers.Fees
                 })
                 .ToList();
             model.Amount_Total = MartyrFeeMinimumAmount;
+
+            ApplyEntityFromQuery(_context, model, type, id);
+
             ConfigurePaymentView(isGeneralPayment: false);
             return View(model);
+        }
+
+        private static (string? Name, string? FallbackNationalId) GetEntityInfo(
+            AgricultureDBContext context,
+            int entityType,
+            long entityId)
+        {
+            switch (entityType)
+            {
+                case 6:
+                    var company = context.Company_Nationals
+                        .AsNoTracking()
+                        .FirstOrDefault(x => x.ID == entityId);
+                    return company == null
+                        ? (null, null)
+                        : (!string.IsNullOrWhiteSpace(company.Name_Ar)
+                            ? company.Name_Ar
+                            : company.Name_En, null);
+
+                case 7:
+                    var person = context.People
+                        .AsNoTracking()
+                        .FirstOrDefault(x => x.ID == entityId);
+                    return person == null
+                        ? (null, null)
+                        : (!string.IsNullOrWhiteSpace(person.Name)
+                            ? person.Name
+                            : person.Name_EN, person.IDNumber);
+
+                case 8:
+                    var organization = context.Public_Organizations
+                        .AsNoTracking()
+                        .FirstOrDefault(x => x.ID == entityId);
+                    return organization == null
+                        ? (null, null)
+                        : (!string.IsNullOrWhiteSpace(organization.Name_Ar)
+                            ? organization.Name_Ar
+                            : organization.Name_En, organization.PersonResponsible_IDNumber);
+
+                default:
+                    return (null, null);
+            }
+        }
+
+        private static List<DelegateVM> GetEntityDelegates(
+            AgricultureDBContext context,
+            int entityType,
+            long entityId)
+        {
+            return context.Delegates
+                .AsNoTracking()
+                .Where(x =>
+                    x.EntityTypeID == entityType &&
+                    x.EntityID == entityId &&
+                    x.IsActive &&
+                    x.User_Deletion_Date == null)
+                .OrderBy(x => x.DelegateName)
+                .Select(x => new DelegateVM
+                {
+                    ID = x.ID,
+                    Name = x.DelegateName,
+                    NationalID = x.NationalID
+                })
+                .ToList();
+        }
+
+        private void ApplyEntityFromQuery(
+            AgricultureDBContext context,
+            FeesAltahsilVM model,
+            int? type,
+            long? id)
+        {
+            if (!type.HasValue && !id.HasValue)
+            {
+                return;
+            }
+
+            if (!type.HasValue || !id.HasValue)
+            {
+                ModelState.AddModelError(
+                    "",
+                    "رابط غير صالح: يجب تحديد نوع الجهة والرقم التعريفي.");
+                return;
+            }
+
+            if (type.Value != 6 && type.Value != 7 && type.Value != 8)
+            {
+                ModelState.AddModelError(
+                    "",
+                    "نوع الجهة غير مدعوم. الأنواع المتاحة: 6 شركة، 7 فرد، 8 هيئة.");
+                return;
+            }
+
+            var (entityName, fallbackNationalId) =
+                GetEntityInfo(context, type.Value, id.Value);
+
+            if (string.IsNullOrWhiteSpace(entityName))
+            {
+                ModelState.AddModelError(
+                    "",
+                    "لم يتم العثور على بيانات الجهة المرتبطة بالرابط.");
+                return;
+            }
+
+            model.EntityType = type.Value;
+            model.EntityId = id.Value;
+            model.Name = entityName;
+            model.Delegates = GetEntityDelegates(
+                context,
+                type.Value,
+                id.Value);
+
+            if (model.Delegates.Count == 0)
+            {
+                if (!string.IsNullOrWhiteSpace(fallbackNationalId))
+                {
+                    model.National_ID = fallbackNationalId;
+                }
+                else
+                {
+                    ModelState.AddModelError(
+                        "",
+                        "لا يوجد مندوبون مسجلون لهذه الجهة. يرجى التواصل مع الجهة لتسجيل مندوب.");
+                }
+            }
+        }
+
+        private void ValidateEntityFromDatabase(
+            AgricultureDBContext context,
+            FeesAltahsilVM model)
+        {
+            if (!model.EntityType.HasValue && !model.EntityId.HasValue)
+            {
+                return;
+            }
+
+            if (!model.EntityType.HasValue || !model.EntityId.HasValue)
+            {
+                ModelState.AddModelError("", "بيانات الجهة غير مكتملة.");
+                return;
+            }
+
+            var entityType = model.EntityType.Value;
+            var entityId = model.EntityId.Value;
+
+            if (entityType != 6 && entityType != 7 && entityType != 8)
+            {
+                ModelState.AddModelError("", "نوع الجهة غير مدعوم.");
+                return;
+            }
+
+            var (entityName, fallbackNationalId) =
+                GetEntityInfo(context, entityType, entityId);
+
+            if (string.IsNullOrWhiteSpace(entityName))
+            {
+                ModelState.AddModelError(
+                    "",
+                    "لم يتم العثور على بيانات الجهة المرتبطة.");
+                return;
+            }
+
+            model.Name = entityName;
+            ModelState.Remove(nameof(model.Name));
+            model.Delegates = GetEntityDelegates(
+                context,
+                entityType,
+                entityId);
+
+            if (model.Delegates.Count > 0)
+            {
+                var selectedDelegate = model.Delegates
+                    .FirstOrDefault(x => x.ID == model.DelegateId);
+
+                if (selectedDelegate == null)
+                {
+                    ModelState.AddModelError(
+                        nameof(model.DelegateId),
+                        "يرجى اختيار المندوب");
+                    return;
+                }
+
+                model.National_ID = selectedDelegate.NationalID;
+                ModelState.Remove(nameof(model.National_ID));
+            }
+            else if (!string.IsNullOrWhiteSpace(fallbackNationalId))
+            {
+                model.National_ID = fallbackNationalId;
+                ModelState.Remove(nameof(model.National_ID));
+            }
         }
 
         [HttpPost]
@@ -628,6 +823,8 @@ namespace Capqwebsite.Controllers.Fees
                     "المكتب المحدد غير متاح لاستقبال الدفع");
             }
 
+            ValidateEntityFromDatabase(_context, model);
+
             // الرقم القومي
             if (string.IsNullOrWhiteSpace(model.National_ID))
             {
@@ -707,6 +904,8 @@ namespace Capqwebsite.Controllers.Fees
                 Ledger_Number = model.Ledger_Number,
                 User_Creation_Date = DateTime.Now,
                 FarmName=model.FarmName,
+                EntityType = model.EntityType,
+                EntityId = model.EntityId,
                 date = DateOnly.FromDateTime(DateTime.Now)
             };
 
@@ -1007,6 +1206,8 @@ namespace Capqwebsite.Controllers.Fees
                         "المكتب المحدد غير متاح لاستقبال مدفوعات الفحص");
                 }
 
+				ValidateEntityFromDatabase(_context, model);
+
 				// الرقم القومي
 				if (string.IsNullOrWhiteSpace(model.National_ID))
 				{
@@ -1083,6 +1284,8 @@ namespace Capqwebsite.Controllers.Fees
 					Ledger_Number = model.Ledger_Number,
 					User_Creation_Date = DateTime.Now,
 					FarmName = model.FarmName,
+					EntityType = model.EntityType,
+					EntityId = model.EntityId,
 					date = DateOnly.FromDateTime(DateTime.Now)
 				};
 
