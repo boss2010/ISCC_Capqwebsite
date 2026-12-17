@@ -656,7 +656,7 @@
                         <span asp-validation-for="Name" id="companyNameError" class="text-danger small"></span>
                     </div>
 
-                    @if (hasEntityLink)
+                    @if (hasEntityLink && hasDelegates)
                     {
                         <div class="payment-field">
                             <label asp-for="DelegateId" class="field-label">المندوب <span class="text-danger">*</span></label>
@@ -668,10 +668,6 @@
                                 }
                             </select>
                             <span asp-validation-for="DelegateId" id="delegateError" class="text-danger small"></span>
-                            @if (!hasDelegates)
-                            {
-                                <div class="text-danger small mt-1">لا يوجد مندوبون مسجلون لهذه الجهة.</div>
-                            }
                         </div>
                     }
 
@@ -679,6 +675,10 @@
                         <label asp-for="National_ID" class="field-label">الرقم القومي <span class="text-danger">*</span></label>
                         <input asp-for="National_ID" class="form-control" maxlength="14" inputmode="numeric" placeholder="14 رقمًا" readonly="@(hasEntityLink ? "readonly" : null)" />
                         <span asp-validation-for="National_ID" id="nationalError" class="text-danger small"></span>
+                        @if (hasEntityLink && !hasDelegates && !string.IsNullOrWhiteSpace(Model.National_ID))
+                        {
+                            <div class="text-muted small mt-1">لا يوجد مندوبون مسجلون؛ تم استخدام الرقم القومي المسجل للجهة.</div>
+                        }
                     </div>
 
                     <div class="payment-field">
